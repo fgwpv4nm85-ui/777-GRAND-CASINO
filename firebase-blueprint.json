@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Private member game profile storing dual virtual wallets, spin stats, bonus tickets, free spins, and hourly refill timestamp.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Sanitized display name for member UI.",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_ .-]+$"
+        },
+        "cashBalanceCents": {
+          "type": "number",
+          "description": "Simulated virtual cash wallet balance in cents."
+        },
+        "fictiveCoins": {
+          "type": "number",
+          "description": "Free-play fictive coin balance."
+        },
+        "totalSpins": {
+          "type": "number",
+          "description": "Total completed slot spins."
+        },
+        "totalWinsCents": {
+          "type": "number",
+          "description": "Cumulative winnings recorded across sessions."
+        },
+        "biggestWinCents": {
+          "type": "number",
+          "description": "Single highest spin win."
+        },
+        "bonusTickets": {
+          "type": "number",
+          "description": "Available tickets for Lucky Wheel and Vault mini-games."
+        },
+        "freeSpinsRemaining": {
+          "type": "number",
+          "description": "Remaining bonus free spins with 2x multiplier."
+        },
+        "lastHourlyClaimMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp of last hourly free coin refill claim."
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred UI color theme.",
+          "enum": ["dark", "light"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "cashBalanceCents",
+        "fictiveCoins",
+        "totalSpins",
+        "totalWinsCents",
+        "biggestWinCents",
+        "bonusTickets",
+        "freeSpinsRemaining",
+        "lastHourlyClaimMs",
+        "theme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public leaderboard row containing player display name, highest win, and total spins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Sanitized display name.",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_ .-]+$"
+        },
+        "biggestWinCents": {
+          "type": "number",
+          "description": "Highest single win recorded."
+        },
+        "totalSpins": {
+          "type": "number",
+          "description": "Total completed spins."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest score sync."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "biggestWinCents",
+        "totalSpins",
+        "updatedAt"
+      ]
+    },
+    "SpinRecord": {
+      "title": "SpinRecord",
+      "description": "Immutable spin history entry stored inside a member's private profile subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestampMs": {
+          "type": "number",
+          "description": "Client epoch millisecond timestamp for ordering."
+        },
+        "walletMode": {
+          "type": "string",
+          "enum": ["cash", "coins"]
+        },
+        "activeLines": {
+          "type": "number"
+        },
+        "betLevel": {
+          "type": "number"
+        },
+        "totalBetCents": {
+          "type": "number"
+        },
+        "totalWinCents": {
+          "type": "number"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["none", "small", "big", "mega", "jackpot"]
+        },
+        "isFreeSpin": {
+          "type": "boolean"
+        },
+        "lineWinCount": {
+          "type": "number"
+        },
+        "freeSpinsAwarded": {
+          "type": "number"
+        },
+        "bonusTicketsAwarded": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "timestampMs",
+        "walletMode",
+        "activeLines",
+        "betLevel",
+        "totalBetCents",
+        "totalWinCents",
+        "tier",
+        "isFreeSpin",
+        "lineWinCount",
+        "freeSpinsAwarded",
+        "bonusTicketsAwarded",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/memberProfiles/{userId}": {
+      "schema": "MemberProfile",
+      "description": "Private owner-only member profile documents synced with Firebase Auth."
+    },
+    "/memberProfiles/{userId}/spins/{spinId}": {
+      "schema": "SpinRecord",
+      "description": "Owner-only spin history subcollection linked to the parent member profile."
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Non-PII leaderboard entries readable by verified members and writable only by the owning user."
+    }
+  }
+}

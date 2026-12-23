@@ -1,0 +1,290 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net (covers test/connection and all undeclared paths)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened primitive helpers for credential-verified logon
+    function isCredentialAuthenticated() {
+      return request.auth != null
+        && request.auth.uid is string
+        && request.auth.uid.size() >= 1
+        && request.auth.uid.size() <= 128
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'password'];
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isCredentialAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidDisplayName(name) {
+      return name is string
+        && name.size() >= 1
+        && name.size() <= 60
+        && name.matches('^[a-zA-Z0-9_ .-]+$');
+    }
+
+    function isWithinClockTolerance(epochMs) {
+      return epochMs is int
+        && epochMs >= 0
+        && epochMs <= request.time.toMillis() + 300000;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation blueprint: MemberProfile
+    function isValidMemberProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'cashBalanceCents',
+          'fictiveCoins',
+          'totalSpins',
+          'totalWinsCents',
+          'biggestWinCents',
+          'bonusTickets',
+          'freeSpinsRemaining',
+          'lastHourlyClaimMs',
+          'theme',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'cashBalanceCents',
+          'fictiveCoins',
+          'totalSpins',
+          'totalWinsCents',
+          'biggestWinCents',
+          'bonusTickets',
+          'freeSpinsRemaining',
+          'lastHourlyClaimMs',
+          'theme',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidDisplayName(data.displayName)
+        && data.cashBalanceCents is int
+        && data.cashBalanceCents >= 0
+        && data.cashBalanceCents <= 1000000000000
+        && data.fictiveCoins is int
+        && data.fictiveCoins >= 0
+        && data.fictiveCoins <= 1000000000000
+        && data.totalSpins is int
+        && data.totalSpins >= 0
+        && data.totalSpins <= 100000000
+        && data.totalWinsCents is int
+        && data.totalWinsCents >= 0
+        && data.totalWinsCents <= 10000000000000
+        && data.biggestWinCents is int
+        && data.biggestWinCents >= 0
+        && data.biggestWinCents <= 1000000000000
+        && data.bonusTickets is int
+        && data.bonusTickets >= 0
+        && data.bonusTickets <= 100000
+        && data.freeSpinsRemaining is int
+        && data.freeSpinsRemaining >= 0
+        && data.freeSpinsRemaining <= 100000
+        && isWithinClockTolerance(data.lastHourlyClaimMs)
+        && data.theme is string
+        && data.theme in ['dark', 'light']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: SpinRecord
+    function isValidSpinRecord(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'timestampMs',
+          'walletMode',
+          'activeLines',
+          'betLevel',
+          'totalBetCents',
+          'totalWinCents',
+          'tier',
+          'isFreeSpin',
+          'lineWinCount',
+          'freeSpinsAwarded',
+          'bonusTicketsAwarded',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'timestampMs',
+          'walletMode',
+          'activeLines',
+          'betLevel',
+          'totalBetCents',
+          'totalWinCents',
+          'tier',
+          'isFreeSpin',
+          'lineWinCount',
+          'freeSpinsAwarded',
+          'bonusTicketsAwarded',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isWithinClockTolerance(data.timestampMs)
+        && data.walletMode is string
+        && data.walletMode in ['cash', 'coins']
+        && data.activeLines is int
+        && data.activeLines >= 1
+        && data.activeLines <= 100
+        && data.betLevel is int
+        && data.betLevel >= 1
+        && data.betLevel <= 25
+        && data.totalBetCents is int
+        && data.totalBetCents >= 0
+        && data.totalBetCents <= 100000
+        && data.totalWinCents is int
+        && data.totalWinCents >= 0
+        && data.totalWinCents <= 1000000000000
+        && data.tier is string
+        && data.tier in ['none', 'small', 'big', 'mega', 'jackpot']
+        && data.isFreeSpin is bool
+        && data.lineWinCount is int
+        && data.lineWinCount >= 0
+        && data.lineWinCount <= 100
+        && data.freeSpinsAwarded is int
+        && data.freeSpinsAwarded >= 0
+        && data.freeSpinsAwarded <= 100
+        && data.bonusTicketsAwarded is int
+        && data.bonusTicketsAwarded >= 0
+        && data.bonusTicketsAwarded <= 10
+        && data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: LeaderboardEntry
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'biggestWinCents',
+          'totalSpins',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'biggestWinCents',
+          'totalSpins',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidDisplayName(data.displayName)
+        && data.biggestWinCents is int
+        && data.biggestWinCents >= 0
+        && data.biggestWinCents <= 1000000000000
+        && data.totalSpins is int
+        && data.totalSpins >= 0
+        && data.totalSpins <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
+    // Owner-only private member profiles (credential logon required)
+    match /memberProfiles/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidMemberProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidMemberProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().totalSpins >= existing().totalSpins
+        && incoming().totalWinsCents >= existing().totalWinsCents
+        && incoming().biggestWinCents >= existing().biggestWinCents
+        && incoming().lastHourlyClaimMs >= existing().lastHourlyClaimMs
+        && (
+          // Action: Profile & Game State Sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'cashBalanceCents',
+            'fictiveCoins',
+            'totalSpins',
+            'totalWinsCents',
+            'biggestWinCents',
+            'bonusTickets',
+            'freeSpinsRemaining',
+            'lastHourlyClaimMs',
+            'theme',
+            'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // Immutable owner-only spin history subcollection (Master Gate synced with parent profile)
+      match /spins/{spinId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(spinId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(spinId)
+          && isValidSpinRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/memberProfiles/$(userId));
+        allow update, delete: if false;
+      }
+    }
+
+    // Non-PII leaderboard (credential-verified read, owner-only monotonic write)
+    match /leaderboard/{userId} {
+      allow get: if isCredentialAuthenticated() && isValidId(userId);
+      allow list: if isCredentialAuthenticated()
+        && resource.data.biggestWinCents >= 0;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/memberProfiles/$(userId));
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().biggestWinCents >= existing().biggestWinCents
+        && incoming().totalSpins >= existing().totalSpins
+        && (
+          // Action: Update High Score & Stats
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'biggestWinCents',
+            'totalSpins',
+            'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+  }
+}

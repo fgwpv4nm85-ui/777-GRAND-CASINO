@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #f4f1ea;
+    color: #18181b;
+    transition: background-color 200ms var(--ease-settle), color 200ms var(--ease-settle);
+  }
+
+  .dark body {
+    background-color: #090a0d;
+    color: #f4f4f5;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth reel spinning keyframes — compositor only (transform + opacity) */
+@keyframes reelSpinScroll {
+  0% {
+    transform: translate3d(0, -18%, 0);
+  }
+  100% {
+    transform: translate3d(0, 18%, 0);
+  }
+}
+
+@keyframes reelStopBounce {
+  0% {
+    transform: translate3d(0, -14px, 0);
+  }
+  55% {
+    transform: translate3d(0, 6px, 0);
+  }
+  82% {
+    transform: translate3d(0, -2px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes winSymbolPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes marqueeShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
+@keyframes paylineDraw {
+  0% {
+    stroke-dashoffset: 1200;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes celebrationPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.reel-spinning-strip {
+  animation: reelSpinScroll 140ms linear infinite;
+  will-change: transform;
+}
+
+.reel-settle {
+  animation: reelStopBounce 280ms var(--ease-settle) forwards;
+}
+
+.win-symbol-active {
+  animation: winSymbolPulse 950ms ease-in-out infinite;
+}
+
+.payline-animated {
+  stroke-dasharray: 1200;
+  animation: paylineDraw 520ms var(--ease-settle) forwards;
+}
+
+.celebration-pop {
+  animation: celebrationPop 320ms var(--ease-settle) forwards;
+}
+
+.gold-shimmer-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.gold-shimmer-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 228, 158, 0.16) 50%,
+    transparent 100%
+  );
+  animation: marqueeShimmer 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.35);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(230, 184, 92, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-spinning-strip,
+  .reel-settle,
+  .win-symbol-active,
+  .payline-animated,
+  .celebration-pop,
+  .gold-shimmer-track::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

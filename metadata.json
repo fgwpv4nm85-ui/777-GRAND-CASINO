@@ -1,0 +1,6 @@
+{
+  "name": "Royal 777 Grand",
+  "description": "A luxury 5x4 100-line slot machine featuring a $555,555,555 progressive jackpot, colorful 777777777 symbols, dual virtual cash and free coin wallets, hourly refill tasks, bonus mini-games, sound effects, dark mode, and member accounts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
