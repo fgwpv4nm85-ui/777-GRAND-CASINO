@@ -192,6 +192,83 @@
         "bonusTicketsAwarded",
         "createdAt"
       ]
+    },
+    "LegalPolicy": {
+      "title": "LegalPolicy",
+      "description": "Published read-only legal policy document (Terms of Service, Privacy Policy, Virtual Currency & Responsible Play).",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "enum": ["terms", "privacy", "responsible_play"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "effectiveDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft"]
+        }
+      },
+      "required": ["slug", "title", "version", "effectiveDate", "summary", "status"]
+    },
+    "PolicyAcceptance": {
+      "title": "PolicyAcceptance",
+      "description": "Immutable owner-only legal policy acceptance record linked to a verified member profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "policyVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "acceptedTerms": {
+          "type": "boolean"
+        },
+        "acceptedPrivacy": {
+          "type": "boolean"
+        },
+        "acceptedVirtualOnly": {
+          "type": "boolean"
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "policyVersion",
+        "acceptedTerms",
+        "acceptedPrivacy",
+        "acceptedVirtualOnly",
+        "acceptedAt"
+      ]
     }
   },
   "firestore": {
@@ -206,6 +283,14 @@
     "/leaderboard/{userId}": {
       "schema": "LeaderboardEntry",
       "description": "Non-PII leaderboard entries readable by verified members and writable only by the owning user."
+    },
+    "/legalPolicies/{policyId}": {
+      "schema": "LegalPolicy",
+      "description": "Public read-only published legal policy documents; client writes denied."
+    },
+    "/memberProfiles/{userId}/policyAcceptances/{acceptanceId}": {
+      "schema": "PolicyAcceptance",
+      "description": "Immutable owner-only audit trail of accepted legal policy versions."
     }
   }
 }

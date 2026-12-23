@@ -23,6 +23,12 @@ import {
   type JackpotTiers,
   type SpinHistoryRecord,
 } from '../game/engine';
+import {
+  DEFAULT_LEGAL_POLICIES,
+  sanitizePolicyDoc,
+  type LegalPolicyDoc,
+  type PolicyAcceptanceRecord,
+} from '../game/legal';
 
 export interface MemberProfileState {
   uid: string;
@@ -352,5 +358,126 @@ export async function loadMemberSpinHistory(uid: string): Promise<SpinHistoryRec
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+const LEGAL_ACCEPTANCE_STORAGE_KEY = 'royal777_legal_acceptance_v1';
+
+export function loadLocalPolicyAcceptance(): PolicyAcceptanceRecord | null {
+  try {
+    const raw = localStorage.getItem(LEGAL_ACCEPTANCE_STORAGE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<PolicyAcceptanceRecord>;
+    if (
+      typeof p.policyVersion !== 'string' ||
+      p.acceptedTerms !== true ||
+      p.acceptedPrivacy !== true ||
+      p.acceptedVirtualOnly !== true
+    ) {
+      return null;
+    }
+    return {
+      id: typeof p.id === 'string' ? p.id : 'local',
+      policyVersion: p.policyVersion,
+      acceptedTerms: true,
+      acceptedPrivacy: true,
+      acceptedVirtualOnly: true,
+      acceptedAtMs: Number.isFinite(p.acceptedAtMs) ? Math.round(p.acceptedAtMs!) : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalPolicyAcceptance(record: PolicyAcceptanceRecord) {
+  try {
+    localStorage.setItem(LEGAL_ACCEPTANCE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+/** Reads published legal policies from Firestore, seamlessly keeping defaults if none are published yet */
+export async function fetchLegalPolicies(): Promise<LegalPolicyDoc[]> {
+  try {
+    const q = query(
+      collection(db, 'legalPolicies'),
+      where('status', '==', 'published'),
+      limit(10)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return [...DEFAULT_LEGAL_POLICIES];
+
+    const bySlug = new Map<string, LegalPolicyDoc>();
+    for (const def of DEFAULT_LEGAL_POLICIES) {
+      bySlug.set(def.slug, def);
+    }
+    for (const d of snap.docs) {
+      const parsed = sanitizePolicyDoc(d.id, d.data() as Record<string, unknown>);
+      if (parsed) bySlug.set(parsed.slug, parsed);
+    }
+    return ['terms', 'privacy', 'responsible_play']
+      .map((slug) => bySlug.get(slug))
+      .filter((docItem): docItem is LegalPolicyDoc => Boolean(docItem));
+  } catch {
+    return [...DEFAULT_LEGAL_POLICIES];
+  }
+}
+
+export async function loadMemberPolicyAcceptances(uid: string): Promise<PolicyAcceptanceRecord[]> {
+  if (!isCredentialUserReady(uid)) return [];
+  const path = `memberProfiles/${uid}/policyAcceptances`;
+  try {
+    const q = query(
+      collection(db, 'memberProfiles', uid, 'policyAcceptances'),
+      orderBy('acceptedAt', 'desc'),
+      limit(10)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const ts = data.acceptedAt as { toMillis?: () => number } | undefined;
+      return {
+        id: d.id,
+        policyVersion: typeof data.policyVersion === 'string' ? data.policyVersion : '1.0.0',
+        acceptedTerms: data.acceptedTerms === true,
+        acceptedPrivacy: data.acceptedPrivacy === true,
+        acceptedVirtualOnly: data.acceptedVirtualOnly === true,
+        acceptedAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function recordMemberPolicyAcceptance(
+  uid: string,
+  policyVersion: string
+): Promise<PolicyAcceptanceRecord | null> {
+  if (!isCredentialUserReady(uid)) return null;
+  const safeVersion = policyVersion.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32) || '1.0.0';
+  const id = `pa_${safeVersion.replace(/\./g, '_')}_${Date.now()}`;
+  const path = `memberProfiles/${uid}/policyAcceptances/${id}`;
+  const ref = doc(db, 'memberProfiles', uid, 'policyAcceptances', id);
+  try {
+    await setDoc(ref, {
+      uid,
+      policyVersion: safeVersion,
+      acceptedTerms: true,
+      acceptedPrivacy: true,
+      acceptedVirtualOnly: true,
+      acceptedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      policyVersion: safeVersion,
+      acceptedTerms: true,
+      acceptedPrivacy: true,
+      acceptedVirtualOnly: true,
+      acceptedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }

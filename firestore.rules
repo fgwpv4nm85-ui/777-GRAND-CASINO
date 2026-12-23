@@ -207,6 +207,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: PolicyAcceptance
+    function isValidPolicyAcceptance(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'policyVersion',
+          'acceptedTerms',
+          'acceptedPrivacy',
+          'acceptedVirtualOnly',
+          'acceptedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'policyVersion',
+          'acceptedTerms',
+          'acceptedPrivacy',
+          'acceptedVirtualOnly',
+          'acceptedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.policyVersion is string
+        && data.policyVersion.size() >= 1
+        && data.policyVersion.size() <= 32
+        && data.policyVersion.matches('^[a-zA-Z0-9._-]+$')
+        && data.acceptedTerms == true
+        && data.acceptedPrivacy == true
+        && data.acceptedVirtualOnly == true
+        && data.acceptedAt is timestamp;
+    }
+
     // Owner-only private member profiles (credential logon required)
     match /memberProfiles/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -256,6 +287,26 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/memberProfiles/$(userId));
         allow update, delete: if false;
       }
+
+      // Immutable owner-only legal policy acceptance audit log (Master Gate synced with parent profile)
+      match /policyAcceptances/{acceptanceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(acceptanceId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(acceptanceId)
+          && isValidPolicyAcceptance(incoming(), userId)
+          && incoming().acceptedAt == request.time
+          && exists(/databases/$(database)/documents/memberProfiles/$(userId));
+        allow update, delete: if false;
+      }
+    }
+
+    // Public read-only published legal policy documents (client writes forbidden)
+    match /legalPolicies/{policyId} {
+      allow get: if isValidId(policyId) && resource.data.status == 'published';
+      allow list: if resource.data.status == 'published';
+      allow create, update, delete: if false;
     }
 
     // Non-PII leaderboard (credential-verified read, owner-only monotonic write)

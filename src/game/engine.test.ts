@@ -231,4 +231,62 @@ test('auto-collect triggers strictly for Mega Win when enabled and never for Gra
   assert.equal(shouldAutoCollectWin('none', true), false);
 });
 
+test('legal policy sanitizer accepts published docs and rejects drafts or invalid versions', async () => {
+  const { sanitizePolicyDoc, isPolicyAcceptanceCurrent } = await import('./legal');
+  const validDoc = sanitizePolicyDoc('terms', {
+    slug: 'terms',
+    title: 'Terms of Service',
+    version: '2.0.0',
+    effectiveDate: '2026-12-23',
+    summary: 'Updated terms.',
+    status: 'published',
+    sections: [{ heading: '1. Scope', body: 'Entertainment only.' }],
+  });
+  assert.ok(validDoc);
+  assert.equal(validDoc!.version, '2.0.0');
+
+  assert.equal(
+    sanitizePolicyDoc('terms', {
+      slug: 'terms',
+      title: 'Draft',
+      version: '2.0.0',
+      effectiveDate: '2026-12-23',
+      summary: 'Not live.',
+      status: 'draft',
+      sections: [{ heading: '1', body: 'x' }],
+    }),
+    null
+  );
+
+  assert.equal(
+    isPolicyAcceptanceCurrent(
+      {
+        id: 'pa_1',
+        policyVersion: '2.0.0',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+        acceptedVirtualOnly: true,
+        acceptedAtMs: 1,
+      },
+      '2.0.0'
+    ),
+    true
+  );
+  assert.equal(
+    isPolicyAcceptanceCurrent(
+      {
+        id: 'pa_1',
+        policyVersion: '1.0.0',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+        acceptedVirtualOnly: true,
+        acceptedAtMs: 1,
+      },
+      '2.0.0'
+    ),
+    false
+  );
+});
+
+
 

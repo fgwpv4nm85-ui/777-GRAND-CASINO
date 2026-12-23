@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   BookOpen,
+  ClipboardList,
   Clock,
   Coins,
   Gift,
+  GraduationCap,
   History,
+  MessageSquare,
   Minus,
   Moon,
   Play,
@@ -22,19 +25,29 @@ import {
 } from 'lucide-react';
 import { auth, googleProvider } from './firebase/config';
 import {
+  fetchLegalPolicies,
   loadGuestState,
   loadLocalJackpotTiers,
+  loadLocalPolicyAcceptance,
   loadLocalSpinHistory,
+  loadMemberPolicyAcceptances,
   loadMemberSpinHistory,
   loadOrCreateMemberProfile,
+  recordMemberPolicyAcceptance,
   saveGuestState,
   saveLocalJackpotTiers,
+  saveLocalPolicyAcceptance,
   saveLocalSpinHistory,
   saveMemberProfile,
   saveMemberSpinRecord,
   upsertLeaderboardEntry,
   type MemberProfileState,
 } from './firebase/store';
+import {
+  DEFAULT_LEGAL_POLICIES,
+  type LegalPolicyDoc,
+  type PolicyAcceptanceRecord,
+} from './game/legal';
 import {
   applySpinJackpotContribution,
   BET_UNIT_CENTS,
@@ -76,6 +89,13 @@ import { MemberModal } from './components/MemberModal';
 import { WinBannerOverlay } from './components/WinBannerOverlay';
 import { CardGambleModal } from './components/CardGambleModal';
 import { SpinHistoryModal } from './components/SpinHistoryModal';
+import { LegalPolicyModal } from './components/LegalPolicyModal';
+import { GoogleChatModal } from './components/GoogleChatModal';
+import { GoogleClassroomModal } from './components/GoogleClassroomModal';
+import { GoogleFormsModal } from './components/GoogleFormsModal';
+import { clearCachedChatAccessToken } from './lib/googleChat';
+import { clearCachedClassroomAccessToken } from './lib/googleClassroom';
+import { clearCachedFormsAccessToken } from './lib/googleForms';
 
 const CASINO_BG = '/src/assets/images/casino_hall_bg_1798014048165.jpg';
 
@@ -167,6 +187,16 @@ export default function App() {
   const [vaultOpen, setVaultOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [gambleOpen, setGambleOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [classroomOpen, setClassroomOpen] = useState(false);
+  const [formsOpen, setFormsOpen] = useState(false);
+  const [legalPolicies, setLegalPolicies] = useState<LegalPolicyDoc[]>(() => [...DEFAULT_LEGAL_POLICIES]);
+  const [policyAcceptance, setPolicyAcceptance] = useState<PolicyAcceptanceRecord | null>(() =>
+    loadLocalPolicyAcceptance()
+  );
+  const [legalSaving, setLegalSaving] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
 
   // Refs for spin timers & immutable spin snapshots so mid-spin actions cannot alter outcomes
   const pendingResultRef = useRef<SpinEvaluation | null>(null);
@@ -254,6 +284,11 @@ export default function App() {
               if (rows.length > 0) setSpinHistory(rows);
             })
             .catch(() => {});
+          loadMemberPolicyAcceptances(user.uid)
+            .then((rows) => {
+              if (rows.length > 0) setPolicyAcceptance(rows[0]);
+            })
+            .catch(() => {});
         } catch (err) {
           console.error('Failed loading member profile:', err);
         }
@@ -266,9 +301,17 @@ export default function App() {
         setProfile(guest);
         setDarkMode(guest.theme !== 'light');
         setSpinHistory(loadLocalSpinHistory());
+        setPolicyAcceptance(loadLocalPolicyAcceptance());
       }
     });
     return unsubscribe;
+  }, []);
+
+  // Load published legal policy documents from Firestore (defaults stay active until published)
+  useEffect(() => {
+    fetchLegalPolicies()
+      .then((docs) => setLegalPolicies(docs))
+      .catch(() => {});
   }, []);
 
   // Persist profile (immediate localStorage for guest, debounced Firestore for signed-in members)
@@ -597,7 +640,7 @@ export default function App() {
   useEffect(() => {
     if (autoSpinRemaining === null || isSpinning) return;
     if (bannerState.tier !== 'none') return; // Wait for big win banner dismissal
-    if (rewardsOpen || paytableOpen || memberOpen || wheelOpen || vaultOpen || historyOpen || gambleOpen) return;
+    if (rewardsOpen || paytableOpen || memberOpen || wheelOpen || vaultOpen || historyOpen || gambleOpen || legalOpen || chatOpen || classroomOpen || formsOpen) return;
 
     const timer = window.setTimeout(() => {
       if (autoSpinRef.current === null || isSpinningRef.current) return;
@@ -609,7 +652,7 @@ export default function App() {
     }, turboMode ? 320 : 650);
 
     return () => window.clearTimeout(timer);
-  }, [autoSpinRemaining, isSpinning, turboMode, bannerState.tier, rewardsOpen, paytableOpen, memberOpen, wheelOpen, vaultOpen, historyOpen, gambleOpen, handleSpin]);
+  }, [autoSpinRemaining, isSpinning, turboMode, bannerState.tier, rewardsOpen, paytableOpen, memberOpen, wheelOpen, vaultOpen, historyOpen, gambleOpen, legalOpen, chatOpen, classroomOpen, formsOpen, handleSpin]);
 
   // Keyboard shortcuts (Space to Spin / Stop Spin, Esc closes modals)
   useEffect(() => {
@@ -622,12 +665,16 @@ export default function App() {
         setWheelOpen(false);
         setVaultOpen(false);
         setHistoryOpen(false);
+        setLegalOpen(false);
+        setChatOpen(false);
+        setClassroomOpen(false);
+        setFormsOpen(false);
         setBannerState({ tier: 'none', amount: 0 });
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
-      if (rewardsOpen || paytableOpen || memberOpen || wheelOpen || vaultOpen || historyOpen || gambleOpen) return;
+      if (rewardsOpen || paytableOpen || memberOpen || wheelOpen || vaultOpen || historyOpen || gambleOpen || legalOpen || chatOpen || classroomOpen || formsOpen) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -640,7 +687,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSpin, handleStopSpin, rewardsOpen, paytableOpen, memberOpen, wheelOpen, vaultOpen, historyOpen, gambleOpen]);
+  }, [handleSpin, handleStopSpin, rewardsOpen, paytableOpen, memberOpen, wheelOpen, vaultOpen, historyOpen, gambleOpen, legalOpen, chatOpen, classroomOpen, formsOpen]);
 
   // Bet & Line Adjusters
   const adjustBet = (delta: number) => {
@@ -784,6 +831,9 @@ export default function App() {
   const handleSignOut = async () => {
     if (isSpinningRef.current) return;
     try {
+      clearCachedChatAccessToken();
+      clearCachedClassroomAccessToken();
+      clearCachedFormsAccessToken();
       await signOut(auth);
       setProfile(loadGuestState());
       setStatusMessage('Signed out. Playing in Guest mode.');
@@ -904,6 +954,39 @@ export default function App() {
             >
               <History className="w-3.5 h-3.5" />
               History
+            </button>
+
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => setChatOpen(true)}
+              aria-label="Open Google Chat"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="hidden md:inline">Chat</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => setClassroomOpen(true)}
+              aria-label="Open Google Classroom"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span className="hidden xl:inline">Classroom</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => setFormsOpen(true)}
+              aria-label="Open Google Forms"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+              <span className="hidden xl:inline">Forms</span>
             </button>
 
             {/* Volume Controls */}
@@ -1368,6 +1451,17 @@ export default function App() {
           Entertainment simulation only · Virtual Cash &amp; Fictive Coins have no real-world monetary value.
         </span>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={isSpinning}
+            onClick={() => {
+              setLegalError(null);
+              setLegalOpen(true);
+            }}
+            className="underline decoration-amber-600/50 dark:decoration-amber-400/50 hover:text-amber-700 dark:hover:text-amber-300 disabled:opacity-45 disabled:pointer-events-none transition-colors whitespace-nowrap"
+          >
+            Legal Policy
+          </button>
           {/* Mobile volume mute shortcut */}
           <button
             type="button"
@@ -1464,6 +1558,50 @@ export default function App() {
         open={historyOpen}
         records={spinHistory}
         onClose={() => setHistoryOpen(false)}
+      />
+
+      <GoogleChatModal open={chatOpen} onClose={() => setChatOpen(false)} />
+      <GoogleClassroomModal open={classroomOpen} onClose={() => setClassroomOpen(false)} />
+      <GoogleFormsModal open={formsOpen} onClose={() => setFormsOpen(false)} />
+
+      <LegalPolicyModal
+        open={legalOpen}
+        isSignedIn={Boolean(authUser)}
+        policies={legalPolicies}
+        latestAcceptance={policyAcceptance}
+        saving={legalSaving}
+        error={legalError}
+        onClose={() => setLegalOpen(false)}
+        onAcceptAll={async (version) => {
+          setLegalError(null);
+          setLegalSaving(true);
+          try {
+            if (authUser && authUser.emailVerified) {
+              const saved = await recordMemberPolicyAcceptance(authUser.uid, version);
+              if (saved) {
+                setPolicyAcceptance(saved);
+                saveLocalPolicyAcceptance(saved);
+                setStatusMessage(`Legal Policy v${saved.policyVersion} accepted & saved.`);
+              }
+            } else {
+              const localRec: PolicyAcceptanceRecord = {
+                id: `local_${Date.now()}`,
+                policyVersion: version,
+                acceptedTerms: true,
+                acceptedPrivacy: true,
+                acceptedVirtualOnly: true,
+                acceptedAtMs: Date.now(),
+              };
+              setPolicyAcceptance(localRec);
+              saveLocalPolicyAcceptance(localRec);
+              setStatusMessage(`Legal Policy v${version} acknowledged on this device.`);
+            }
+          } catch {
+            setLegalError('Unable to save policy acceptance right now. Please try again.');
+          } finally {
+            setLegalSaving(false);
+          }
+        }}
       />
 
       <CardGambleModal

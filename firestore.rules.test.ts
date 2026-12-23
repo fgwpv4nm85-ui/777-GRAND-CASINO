@@ -281,3 +281,63 @@ test('Dirty Dozen: orphaned spin write rejected; valid spin succeeds; leaderboar
     false
   );
 });
+
+const POLICY_ACCEPTANCE_KEYS = [
+  'uid',
+  'policyVersion',
+  'acceptedTerms',
+  'acceptedPrivacy',
+  'acceptedVirtualOnly',
+  'acceptedAt',
+];
+
+function allowPolicyAcceptanceCreate(
+  auth: AuthContext | null,
+  userId: string,
+  acceptanceId: string,
+  parentExists: boolean,
+  data: Record<string, unknown>
+): boolean {
+  if (!isOwner(auth, userId) || !isValidId(userId) || !isValidId(acceptanceId)) return false;
+  if (!parentExists) return false;
+  if (!hasExactKeys(data, POLICY_ACCEPTANCE_KEYS)) return false;
+  return (
+    data.uid === userId &&
+    data.uid === auth!.uid &&
+    typeof data.policyVersion === 'string' &&
+    /^[a-zA-Z0-9._-]{1,32}$/.test(data.policyVersion) &&
+    data.acceptedTerms === true &&
+    data.acceptedPrivacy === true &&
+    data.acceptedVirtualOnly === true &&
+    data.acceptedAt === REQUEST_TIMESTAMP
+  );
+}
+
+test('legal policy acceptances require verified owner, parent profile, all checkboxes true, and server timestamp', () => {
+  const validPayload: Record<string, unknown> = {
+    uid: 'alice123',
+    policyVersion: '1.0.0',
+    acceptedTerms: true,
+    acceptedPrivacy: true,
+    acceptedVirtualOnly: true,
+    acceptedAt: REQUEST_TIMESTAMP,
+  };
+  assert.equal(allowPolicyAcceptanceCreate(VALID_AUTH, 'alice123', 'pa_1_0_0_1', true, validPayload), true);
+  assert.equal(allowPolicyAcceptanceCreate(null, 'alice123', 'pa_1_0_0_1', true, validPayload), false);
+  assert.equal(allowPolicyAcceptanceCreate(VALID_AUTH, 'alice123', 'pa_1_0_0_1', false, validPayload), false);
+  assert.equal(
+    allowPolicyAcceptanceCreate(VALID_AUTH, 'alice123', 'pa_1_0_0_1', true, {
+      ...validPayload,
+      acceptedVirtualOnly: false,
+    }),
+    false
+  );
+  assert.equal(
+    allowPolicyAcceptanceCreate(VALID_AUTH, 'alice123', 'pa_1_0_0_1', true, {
+      ...validPayload,
+      email: 'alice@example.com',
+    }),
+    false
+  );
+});
+
